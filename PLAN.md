@@ -11,6 +11,8 @@
 
 A web-based project planning tool covering the core ~80% of Smartsheet usage: an editable task grid with hierarchy, a Gantt view with dependencies and automatic date shifting, filtering, and multiple projects. Explicitly out of scope: email automations, forms, third-party integrations, notifications (deferred to Phase 3 or never).
 
+**Task management extension:** Trello/Asana-style boards, a task detail panel and a cross-project My Tasks view are specified in [`TASK-MANAGEMENT-PLAN.md`](TASK-MANAGEMENT-PLAN.md). They share the same `tasks` table, so a card, a grid row and a Gantt bar are the same record. Read it alongside this document.
+
 **Guiding principles:**
 
 1. Every phase ends with a deployable, usable app. No "big bang" integration at the end.
@@ -41,6 +43,8 @@ A web-based project planning tool covering the core ~80% of Smartsheet usage: an
 ## 3. Data Model
 
 Run as Supabase migrations. All tables have RLS enabled from day one.
+
+> **Also create the task-management schema additions (`TASK-MANAGEMENT-PLAN.md` §3) in the Session 1 migrations:** `profiles`, `sections`, `labels`, `task_labels`, `checklist_items`, and the new columns on `projects` and `tasks`.
 
 ```sql
 -- Projects ("sheets" in Smartsheet terms)
@@ -169,7 +173,7 @@ Unit tests must cover: chain propagation (A→B→C), diamond dependencies (A→
 Pick items on demand; each is independent. Rough priority order:
 
 1. **CSV import** (map columns on import; the reverse of the Phase 1 export) — likely first, to migrate existing Smartsheet data.
-2. **Kanban/card view** grouped by status with drag between columns.
+2. ~~**Kanban/card view** grouped by status with drag between columns.~~ Superseded by the Board view in `TASK-MANAGEMENT-PLAN.md` (Phase T1).
 3. **Conditional formatting** — simple rule builder (e.g., "if end_date < today and status ≠ complete → row red").
 4. **Critical path highlighting** on the Gantt (longest-path computation lives in the scheduling engine).
 5. **Baselines** — snapshot start/end dates per task; render baseline ghost bars under current bars; variance column in grid.
@@ -180,7 +184,7 @@ Pick items on demand; each is independent. Rough priority order:
 ## 7. Phase 3 — Multi-user (only if it earns it)
 
 1. `project_members` table + invite flow; swap the `project_member()` RLS helper implementation.
-2. Owner column becomes a real user reference (profiles table with display names).
+2. Owner column becomes a real user reference (profiles table with display names). *The `profiles` table and `tasks.assignee_id` are pulled forward to Session 1 by `TASK-MANAGEMENT-PLAN.md`; this item becomes listing project members in the assignee picker.*
 3. Comments per task; simple activity log.
 4. Realtime sync via Supabase Realtime subscriptions (Postgres changes → invalidate TanStack Query caches). Note: cell-level conflict handling stays last-write-wins; true concurrent editing (CRDT-style) is explicitly out of scope.
 
@@ -188,7 +192,7 @@ Pick items on demand; each is independent. Rough priority order:
 
 ## 8. Project Conventions for Claude Code
 
-- **Repo layout:** standard Next.js App Router. `lib/scheduler.ts` (pure logic), `lib/supabase/` (client + typed queries), `components/grid/`, `components/gantt/`, `app/(app)/projects/[id]/`.
+- **Repo layout:** standard Next.js App Router. `lib/scheduler.ts` (pure logic), `lib/supabase/` (client + typed queries), `components/grid/`, `components/gantt/`, `app/(app)/projects/[id]/`. Task management adds `lib/tasks/rules.ts`, `components/board/`, `components/task-detail/`, `components/my-tasks/` and `app/(app)/my-tasks/`. Use `@dnd-kit` for all drag-and-drop, including grid row reorder.
 - **Types:** generate Supabase types (`supabase gen types typescript`) and use them everywhere; no `any` in the scheduler or data layer.
 - **Testing:** Vitest for the scheduling engine (mandatory, written alongside the engine). UI testing optional in Phase 1.
 - **Migrations:** all schema changes via `supabase/migrations/`, never dashboard-only changes.
@@ -215,6 +219,7 @@ Pick items on demand; each is independent. Rough priority order:
 | 5 | Gantt: static render + arrows | 50-task project renders with dependencies and rollup bars |
 | 6 | Gantt: drag interactions | Move/resize bars, create dependency by drag, propagation correct |
 | 7 | Export + polish | CSV/JSON export round-trips; empty states; error handling |
+| 8–13 | Task management (board, detail panel, My Tasks) | See `TASK-MANAGEMENT-PLAN.md` §9.1 |
 
 Each session: start by reading `PLAN.md`, confirm scope, end with a commit + deploy.
 
